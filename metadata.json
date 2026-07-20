@@ -1,0 +1,6 @@
+{
+  "name": "Bite Bistro",
+  "description": "Bite Bistro - Artisanal Cupertino order system and live kitchen management board.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
