@@ -1,11 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, ShoppingBag, Plus, Minus, Star, Clock, ArrowLeft, X, 
   MapPin, Utensils, CreditCard, CheckCircle2, Check, Sparkles, ChevronRight, User, BadgePercent, Smartphone,
   ChevronDown, ChevronUp, Receipt
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { FoodItem, CartItem, Order, Offer, CustomizationOption } from '@/lib/types';
+import { FoodItem, CartItem, Order, Offer, CustomizationOption, Customer } from '@/lib/types';
+import { INITIAL_CUSTOMERS } from '@/lib/data';
 
 interface CustomerAppProps {
   foodItems: FoodItem[];
@@ -30,7 +31,31 @@ export default function CustomerApp({
   const [selectedFoodItem, setSelectedFoodItem] = useState<FoodItem | null>(null);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
-  const [isApplePaySheetOpen, setIsApplePaySheetOpen] = useState<boolean>(false);
+  const [isRazorpayOpen, setIsRazorpayOpen] = useState<boolean>(false);
+  
+  // Profiles list state
+  const [profiles, setProfiles] = useState<Customer[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('bite_customers');
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) {}
+      }
+    }
+    return INITIAL_CUSTOMERS;
+  });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('bite_customers', JSON.stringify(profiles));
+    }
+  }, [profiles]);
+
+  // Profile switcher states
+  const [isProfileSwitcherOpen, setIsProfileSwitcherOpen] = useState<boolean>(false);
+  const [isAddingNewProfile, setIsAddingNewProfile] = useState<boolean>(false);
+  const [newProfileName, setNewProfileName] = useState<string>('');
+  const [newProfilePhone, setNewProfilePhone] = useState<string>('');
+  const [newProfileEmail, setNewProfileEmail] = useState<string>('');
   
   // Cart states
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -51,7 +76,7 @@ export default function CustomerApp({
   const [customerEmail, setCustomerEmail] = useState<string>('sarah.jenkins@apple.com');
   const [isPickup, setIsPickup] = useState<boolean>(false);
   const [tableNumber, setTableNumber] = useState<string>('Table 4');
-  const [paymentMethod, setPaymentMethod] = useState<'apple_pay' | 'card' | 'counter'>('apple_pay');
+  const [paymentMethod, setPaymentMethod] = useState<'app' | 'counter'>('app');
 
   // Interactive Payment animations
   const [paymentProcessing, setPaymentProcessing] = useState<boolean>(false);
@@ -92,7 +117,7 @@ export default function CustomerApp({
   }, [appliedOffer, cartSubtotal]);
 
   const cartTax = useMemo(() => {
-    return Number(((cartSubtotal - cartDiscount) * 0.085).toFixed(2)); // 8.5% tax
+    return Number(((cartSubtotal - cartDiscount) * 0.05).toFixed(2)); // 5% GST
   }, [cartSubtotal, cartDiscount]);
 
   const cartTotal = useMemo(() => {
@@ -169,14 +194,60 @@ export default function CustomerApp({
     setAppliedOffer(offer);
   };
 
-  const handlePlaceOrderWithApplePay = () => {
+  const handleCheckoutSubmit = () => {
     if (cart.length === 0) return;
-    setIsApplePaySheetOpen(true);
+    if (paymentMethod === 'app') {
+      setIsRazorpayOpen(true);
+    } else {
+      setPaymentProcessing(true);
+      setTimeout(() => {
+        setPaymentProcessing(false);
+        setPaymentSuccess(true);
+        
+        // Complete order object
+        const newOrder: Order = {
+          id: (orders.length + 1001).toString(),
+          customerName: customerName,
+          customerPhone: customerPhone,
+          tableNumber: isPickup ? undefined : tableNumber,
+          isPickup: isPickup,
+          items: [...cart],
+          subtotal: cartSubtotal,
+          tax: cartTax,
+          discount: cartDiscount,
+          total: cartTotal,
+          status: 'Pending',
+          notes: specialInstructions || undefined,
+          paymentMethod: 'counter',
+          paymentStatus: 'Pending',
+          createdAt: new Date().toISOString(),
+          timeline: [
+            { 
+              status: 'Pending', 
+              timestamp: new Date().toISOString(), 
+              title: 'Order Received', 
+              description: 'Your order is confirmed. Please pay at the counter when collecting your meal.' 
+            }
+          ]
+        };
+
+        setTimeout(() => {
+          onPlaceOrder(newOrder);
+          setCart([]);
+          setAppliedOffer(null);
+          setPromoCodeInput('');
+          setSpecialInstructions('');
+          setIsCheckoutOpen(false);
+          setIsCartOpen(false);
+          setPaymentSuccess(false);
+          setActiveTrackingOrder(newOrder);
+        }, 1500);
+      }, 1000);
+    }
   };
 
-  const handleConfirmApplePay = () => {
+  const handleConfirmRazorpay = () => {
     setPaymentProcessing(true);
-    // Simulated sleek Apple biometric double click or face ID transition
     setTimeout(() => {
       setPaymentProcessing(false);
       setPaymentSuccess(true);
@@ -195,15 +266,15 @@ export default function CustomerApp({
         total: cartTotal,
         status: 'Pending',
         notes: specialInstructions || undefined,
-        paymentMethod: paymentMethod,
+        paymentMethod: 'app',
         paymentStatus: 'Received',
         createdAt: new Date().toISOString(),
         timeline: [
           { 
             status: 'Pending', 
             timestamp: new Date().toISOString(), 
-            title: 'Payment Started', 
-            description: `Payment successfully processed through ${paymentMethod === 'apple_pay' ? 'Apple Pay' : 'Credit Card'}.` 
+            title: 'Payment Received', 
+            description: 'Payment successfully processed through Razorpay.' 
           }
         ]
       };
@@ -214,13 +285,13 @@ export default function CustomerApp({
         setAppliedOffer(null);
         setPromoCodeInput('');
         setSpecialInstructions('');
-        setIsApplePaySheetOpen(false);
+        setIsRazorpayOpen(false);
         setIsCheckoutOpen(false);
         setIsCartOpen(false);
         setPaymentSuccess(false);
         setActiveTrackingOrder(newOrder);
-      }, 1800);
-    }, 2200);
+      }, 1500);
+    }, 2000);
   };
 
   // Tracking Active Order (or show previous tracking from history)
@@ -392,14 +463,14 @@ export default function CustomerApp({
         <div className="relative rounded-3xl overflow-hidden h-44 bg-black flex items-center justify-between p-8 text-white apple-shadow">
           <div className="absolute inset-0 bg-cover bg-center opacity-40 mix-blend-luminosity" style={{ backgroundImage: `url('https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=800&auto=format&fit=crop&q=80')` }}></div>
           <div className="relative z-10 space-y-2">
-            <span className="bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-poppins font-medium tracking-wider uppercase text-white">Apple Pay Special</span>
+            <span className="bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-poppins font-medium tracking-wider uppercase text-white">Bistro App Special</span>
             <h2 className="font-heading font-extrabold text-2xl tracking-tight">15% Off Your Feast</h2>
-            <p className="font-roboto text-xs text-white/80">Pay with Apple Pay on orders above $40.00.</p>
+            <p className="font-roboto text-xs text-white/80">Pay in app on orders above $40.00.</p>
             <div className="pt-1 flex items-center space-x-2">
-              <span className="font-mono text-xs bg-white text-black font-bold px-2 py-0.5 rounded">APPLEPAY15</span>
+              <span className="font-mono text-xs bg-white text-black font-bold px-2 py-0.5 rounded">BISTRO15</span>
               <button 
                 onClick={() => {
-                  setPromoCodeInput('APPLEPAY15');
+                  setPromoCodeInput('BISTRO15');
                   setIsCartOpen(true);
                 }} 
                 className="text-xs text-blue-300 font-poppins hover:underline flex items-center"
@@ -618,7 +689,7 @@ export default function CustomerApp({
                                 >
                                   <span className="font-poppins text-sm font-medium text-apple-dark">{option.name}</span>
                                   <div className="flex items-center space-x-3">
-                                    <span className="font-roboto text-sm font-medium text-gray-500">+${option.price.toFixed(2)}</span>
+                                    <span className="font-roboto text-sm font-medium text-gray-500">+₹{option.price.toFixed(2)}</span>
                                     <div className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
                                       isSelected ? 'bg-apple-blue border-apple-blue text-white' : 'border-gray-300 bg-white'
                                     }`}>
@@ -660,7 +731,7 @@ export default function CustomerApp({
                     onClick={handleAddToBag}
                     className="flex-1 bg-apple-dark hover:bg-black text-white font-poppins font-semibold h-[52px] rounded-full transition-all shadow-md hover:shadow-lg active:scale-[0.98] flex items-center justify-center space-x-1.5"
                   >
-                    <span>Add Item • ${(
+                    <span>Add Item • ₹{(
                       (selectedFoodItem.price + selectedCustomizations.reduce((sum, opt) => sum + opt.price, 0)) * customizationQty
                     ).toFixed(2)}</span>
                   </button>
@@ -746,7 +817,7 @@ export default function CustomerApp({
                             </p>
                           )}
                           <div className="flex justify-between items-center pt-2">
-                            <span className="font-roboto text-sm font-bold text-apple-dark">${(itemPrice * cartItem.quantity).toFixed(2)}</span>
+                            <span className="font-roboto text-sm font-bold text-apple-dark">₹{(itemPrice * cartItem.quantity).toFixed(2)}</span>
                             
                             {/* Quantity Controls */}
                             <div className="flex items-center space-x-2 bg-apple-gray p-1 rounded-lg">
@@ -806,21 +877,21 @@ export default function CustomerApp({
                   <div className="space-y-2 border-t border-gray-100 pt-4">
                     <div className="flex justify-between font-roboto text-xs text-gray-500">
                       <span>Subtotal</span>
-                      <span>${cartSubtotal.toFixed(2)}</span>
+                      <span>₹{cartSubtotal.toFixed(2)}</span>
                     </div>
                     {cartDiscount > 0 && (
                       <div className="flex justify-between font-roboto text-xs text-apple-success">
                         <span>Discount</span>
-                        <span>-${cartDiscount.toFixed(2)}</span>
+                        <span>-₹{cartDiscount.toFixed(2)}</span>
                       </div>
                     )}
                     <div className="flex justify-between font-roboto text-xs text-gray-500">
-                      <span>Estimated Taxes (8.5%)</span>
-                      <span>${cartTax.toFixed(2)}</span>
+                      <span>Estimated GST (5%)</span>
+                      <span>₹{cartTax.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between font-poppins text-sm font-bold text-apple-dark pt-2 border-t border-gray-200">
                       <span>Total</span>
-                      <span>${cartTotal.toFixed(2)}</span>
+                      <span>₹{cartTotal.toFixed(2)}</span>
                     </div>
                   </div>
 
@@ -984,13 +1055,13 @@ export default function CustomerApp({
                                 {order.items.map((it, idx) => (
                                   <div key={idx} className="flex justify-between text-[11px] font-roboto text-gray-500">
                                     <span>{it.quantity}x {it.foodItem.name}</span>
-                                    <span>${(it.foodItem.price * it.quantity).toFixed(2)}</span>
+                                    <span>₹{(it.foodItem.price * it.quantity).toFixed(2)}</span>
                                   </div>
                                 ))}
                               </div>
 
                               <div className="flex justify-between items-center">
-                                <span className="font-poppins font-bold text-xs text-apple-dark">Total: ${order.total.toFixed(2)}</span>
+                                <span className="font-poppins font-bold text-xs text-apple-dark">Total: ₹{order.total.toFixed(2)}</span>
                                 
                                 <button
                                   onClick={() => {
@@ -1083,30 +1154,29 @@ export default function CustomerApp({
                   </button>
                 </div>
 
-                {/* Customer Fields */}
-                <div className="space-y-4 mb-6">
-                  <div className="space-y-1.5">
-                    <label className="font-poppins text-xs font-semibold text-gray-400 uppercase tracking-wider">Your Name</label>
-                    <input 
-                      type="text" 
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="E.g., Sarah Jenkins" 
-                      className="w-full bg-apple-gray border border-gray-100 rounded-2xl px-4 py-3 text-sm font-poppins text-apple-dark focus:outline-none focus:ring-1 focus:ring-apple-blue"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="font-poppins text-xs font-semibold text-gray-400 uppercase tracking-wider">Phone</label>
-                      <input 
-                        type="text" 
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder="E.g., +1 (555) 382-9481" 
-                        className="w-full bg-apple-gray border border-gray-100 rounded-2xl px-4 py-3 text-sm font-poppins text-apple-dark focus:outline-none focus:ring-1 focus:ring-apple-blue"
-                      />
+                {/* Customer Profile Bar instead of raw text inputs */}
+                <div className="bg-apple-gray border border-gray-200/50 rounded-2xl p-4 flex items-center justify-between mb-4 relative shadow-sm">
+                  <div className="flex items-center space-x-3.5">
+                    <div className="w-12 h-12 rounded-full bg-apple-dark flex items-center justify-center text-white font-heading font-bold text-lg overflow-hidden border-2 border-white shadow-sm">
+                      {customerName.charAt(0).toUpperCase()}
                     </div>
+                    <div>
+                      <h4 className="font-poppins font-bold text-sm text-apple-dark">{customerName}</h4>
+                      <p className="font-roboto text-[11px] text-gray-400 mt-0.5">{customerPhone}</p>
+                    </div>
+                  </div>
+                  <button 
+                    onClick={() => setIsProfileSwitcherOpen(true)}
+                    className="text-xs font-poppins font-bold text-apple-blue hover:underline bg-white border border-gray-100 px-3.5 py-1.5 rounded-full shadow-sm hover:scale-105 active:scale-95 transition-all"
+                    type="button"
+                  >
+                    Switch
+                  </button>
+                </div>
+
+                {/* Additional Details */}
+                <div className="space-y-4 mb-6">
+                  <div className="grid grid-cols-2 gap-4">
                     {!isPickup ? (
                       <div className="space-y-1.5">
                         <label className="font-poppins text-xs font-semibold text-gray-400 uppercase tracking-wider">Table Number</label>
@@ -1151,30 +1221,21 @@ export default function CustomerApp({
                 {/* Payment Option Selector */}
                 <div className="space-y-3 mb-6">
                   <label className="font-poppins text-xs font-semibold text-gray-400 uppercase tracking-wider">Payment Method</label>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 gap-3">
                     <button
-                      onClick={() => setPaymentMethod('apple_pay')}
+                      type="button"
+                      onClick={() => setPaymentMethod('app')}
                       className={`p-4 rounded-2xl border flex flex-col items-center justify-center space-y-1.5 transition-all ${
-                        paymentMethod === 'apple_pay' 
+                        paymentMethod === 'app' 
                           ? 'border-apple-blue bg-blue-50/20 text-apple-blue font-bold' 
                           : 'border-gray-100 hover:border-gray-200 text-gray-500'
                       }`}
                     >
                       <Smartphone className="w-5 h-5" />
-                      <span className="font-poppins text-[10px]">Apple Pay</span>
+                      <span className="font-poppins text-[10px]">Pay In App</span>
                     </button>
                     <button
-                      onClick={() => setPaymentMethod('card')}
-                      className={`p-4 rounded-2xl border flex flex-col items-center justify-center space-y-1.5 transition-all ${
-                        paymentMethod === 'card' 
-                          ? 'border-apple-blue bg-blue-50/20 text-apple-blue font-bold' 
-                          : 'border-gray-100 hover:border-gray-200 text-gray-500'
-                      }`}
-                    >
-                      <CreditCard className="w-5 h-5" />
-                      <span className="font-poppins text-[10px]">Credit Card</span>
-                    </button>
-                    <button
+                      type="button"
                       onClick={() => setPaymentMethod('counter')}
                       className={`p-4 rounded-2xl border flex flex-col items-center justify-center space-y-1.5 transition-all ${
                         paymentMethod === 'counter' 
@@ -1192,34 +1253,31 @@ export default function CustomerApp({
                 <div className="bg-apple-gray rounded-2xl p-4 space-y-2 mb-6">
                   <div className="flex justify-between font-roboto text-xs text-gray-500">
                     <span>Menu Subtotal</span>
-                    <span>${cartSubtotal.toFixed(2)}</span>
+                    <span>₹{cartSubtotal.toFixed(2)}</span>
                   </div>
                   {cartDiscount > 0 && (
                     <div className="flex justify-between font-roboto text-xs text-apple-success">
                       <span>Applied Promo Discount</span>
-                      <span>-${cartDiscount.toFixed(2)}</span>
+                      <span>-₹{cartDiscount.toFixed(2)}</span>
                     </div>
                   )}
                   <div className="flex justify-between font-roboto text-xs text-gray-500">
-                    <span>Estimated Local Taxes</span>
-                    <span>${cartTax.toFixed(2)}</span>
+                    <span>Estimated GST (5%)</span>
+                    <span>₹{cartTax.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between font-poppins text-sm font-bold text-apple-dark pt-2 border-t border-gray-200/50">
                     <span>Order Total</span>
-                    <span>${cartTotal.toFixed(2)}</span>
+                    <span>₹{cartTotal.toFixed(2)}</span>
                   </div>
                 </div>
 
                 {/* Checkout Trigger */}
                 <button 
-                  onClick={handlePlaceOrderWithApplePay}
+                  onClick={handleCheckoutSubmit}
                   className="w-full bg-black hover:bg-neutral-900 text-white font-poppins font-bold py-4 rounded-2xl shadow-sm flex items-center justify-center space-x-3 transition-colors"
                 >
-                  {paymentMethod === 'apple_pay' ? (
-                    <>
-                      <Smartphone className="w-5 h-5 fill-white text-black" />
-                      <span>Pay with Apple Pay</span>
-                    </>
+                  {paymentMethod === 'app' ? (
+                    <span>Pay ₹{cartTotal.toFixed(2)}</span>
                   ) : (
                     <span>Confirm & Place Order</span>
                   )}
@@ -1231,97 +1289,275 @@ export default function CustomerApp({
         )}
       </AnimatePresence>
 
-      {/* APPLE PAY SHEET OVERLAY */}
+      {/* RAZORPAY SECURE PAYMENT SHEET OVERLAY */}
       <AnimatePresence>
-        {isApplePaySheetOpen && (
+        {isRazorpayOpen && (
           <>
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 0.7 }}
               exit={{ opacity: 0 }}
-              onClick={() => setIsApplePaySheetOpen(false)}
+              onClick={() => setIsRazorpayOpen(false)}
               className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
             />
             <motion.div 
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-              className="fixed bottom-0 inset-x-0 z-50 bg-zinc-900 text-white w-full max-w-md mx-auto rounded-t-3xl p-6 pb-10 shadow-2xl overflow-y-auto max-h-[85vh]"
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#0c2340] text-white w-[90%] max-w-sm rounded-3xl p-6 shadow-2xl z-55 overflow-hidden border border-[#1b3454]"
             >
-              {/* Cancel payment */}
-              <button 
-                onClick={() => setIsApplePaySheetOpen(false)}
-                className="absolute top-6 right-6 text-zinc-500 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              {/* Logo */}
-              <div className="flex items-center justify-center space-x-1.5 mb-6">
-                <Smartphone className="w-5 h-5 text-white stroke-[2.5]" />
-                <span className="font-poppins font-bold text-lg tracking-tight">Apple Pay</span>
+              {/* Razorpay branding header */}
+              <div className="flex justify-between items-center pb-4 border-b border-white/10 mb-5">
+                <div className="flex items-center space-x-2">
+                  <div className="w-6 h-6 bg-[#3399cc] rounded flex items-center justify-center text-white font-bold text-xs">
+                    R
+                  </div>
+                  <div>
+                    <span className="font-poppins font-bold text-xs tracking-wide">Razorpay Checkout</span>
+                    <p className="text-[9px] text-gray-400 font-poppins uppercase tracking-widest leading-none mt-0.5">Secure Gateway</p>
+                  </div>
+                </div>
+                <button 
+                  onClick={() => setIsRazorpayOpen(false)}
+                  className="text-gray-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
-              {/* Virtual Card Graphic */}
-              <div className="bg-gradient-to-tr from-neutral-800 to-zinc-700 rounded-2xl p-5 mb-6 shadow-md border border-neutral-700">
-                <div className="flex justify-between items-start mb-10">
-                  <span className="font-heading font-extrabold tracking-widest text-sm text-neutral-300">GOLD BITE PASS</span>
-                  <span className="font-poppins font-semibold text-xs text-neutral-400">Apple Card</span>
-                </div>
-                <div className="flex justify-between items-end">
-                  <div className="space-y-1">
-                    <p className="text-[10px] text-neutral-400 font-poppins tracking-wider uppercase">Cardholder</p>
-                    <p className="text-sm font-poppins font-medium text-white">{customerName}</p>
-                  </div>
-                  <span className="font-mono text-sm tracking-wider text-neutral-300">•••• 9841</span>
-                </div>
+              {/* Business Name and Amount info */}
+              <div className="text-center bg-[#102a4d] rounded-2xl p-4 mb-5 border border-white/5">
+                <p className="text-[10px] text-[#3399cc] font-poppins uppercase tracking-wider font-bold">Bite Bistro Restaurant</p>
+                <h3 className="font-heading font-extrabold text-2xl tracking-tight text-white mt-1">₹{cartTotal.toFixed(2)}</h3>
+                <p className="text-[9px] text-gray-400 font-poppins mt-1">Transaction ID: pay_9083162754</p>
               </div>
 
               {/* Payment Detail rows */}
-              <div className="space-y-4 border-b border-zinc-800 pb-5 mb-5 font-poppins text-xs text-neutral-400">
-                <div className="flex justify-between">
-                  <span>Contact</span>
-                  <span className="text-white font-medium">{customerPhone}</span>
+              <div className="space-y-4 mb-6 text-xs text-gray-300 font-poppins">
+                <div className="flex justify-between items-center p-3 rounded-xl bg-white/5 border border-white/5">
+                  <div className="flex items-center space-x-2">
+                    <User className="w-4 h-4 text-gray-400" />
+                    <span>{customerName}</span>
+                  </div>
+                  <span className="text-[10px] text-gray-400">{customerPhone}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Service</span>
-                  <span className="text-white font-medium">{isPickup ? 'Takeout' : `${tableNumber}`}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Dishes</span>
-                  <span className="text-white font-medium text-right line-clamp-1">{cart.map(i => i.foodItem.name).join(', ')}</span>
-                </div>
-                <div className="flex justify-between border-t border-zinc-800/50 pt-3">
-                  <span className="text-sm">Total Billing</span>
-                  <span className="text-white font-bold text-base">${cartTotal.toFixed(2)}</span>
+
+                <div className="space-y-2">
+                  <p className="text-[9px] text-gray-400 uppercase tracking-widest font-bold">Select Payment Mode</p>
+                  
+                  {/* Option Cards */}
+                  <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
+                    <div className="p-3 rounded-xl bg-white/5 border border-[#3399cc]/30 flex items-center justify-between cursor-pointer">
+                      <div className="flex items-center space-x-3">
+                        <CreditCard className="w-4 h-4 text-[#3399cc]" />
+                        <div>
+                          <p className="font-bold text-xs text-white">Card Payment</p>
+                          <p className="text-[9px] text-gray-400 mt-0.5">Visa, Mastercard, RuPay, Maestro</p>
+                        </div>
+                      </div>
+                      <div className="w-2.5 h-2.5 rounded-full bg-[#3399cc]" />
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between opacity-60">
+                      <div className="flex items-center space-x-3">
+                        <Smartphone className="w-4 h-4 text-gray-400" />
+                        <div>
+                          <p className="font-bold text-xs text-white">UPI / Instant Pay</p>
+                          <p className="text-[9px] text-gray-400 mt-0.5">Google Pay, PhonePe, Paytm, BHIM</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
               {/* Feedback or Fingerprint graphic */}
               <div className="flex flex-col items-center justify-center space-y-4">
                 {paymentProcessing ? (
-                  <div className="flex flex-col items-center space-y-3">
-                    <div className="w-12 h-12 rounded-full border-4 border-zinc-700 border-t-white animate-spin" />
-                    <p className="font-poppins text-xs text-neutral-400">Verifying Biometrics...</p>
+                  <div className="flex flex-col items-center space-y-3 py-2">
+                    <div className="w-10 h-10 rounded-full border-4 border-white/10 border-t-[#3399cc] animate-spin" />
+                    <p className="font-poppins text-xs text-[#3399cc]">Authorizing transaction securely...</p>
                   </div>
                 ) : paymentSuccess ? (
-                  <div className="flex flex-col items-center space-y-3 animate-bounce">
-                    <div className="w-14 h-14 rounded-full bg-apple-success flex items-center justify-center text-white">
-                      <Check className="w-8 h-8 stroke-[3]" />
+                  <div className="flex flex-col items-center space-y-3 animate-bounce py-2">
+                    <div className="w-12 h-12 rounded-full bg-apple-success flex items-center justify-center text-white shadow-md">
+                      <Check className="w-7 h-7 stroke-[3]" />
                     </div>
-                    <p className="font-poppins text-sm text-apple-success font-semibold">Payment Completed</p>
+                    <p className="font-poppins text-xs text-apple-success font-semibold uppercase tracking-wider">Payment Successful</p>
                   </div>
                 ) : (
                   <button 
-                    onClick={handleConfirmApplePay}
-                    className="w-full bg-white hover:bg-neutral-100 text-black font-poppins font-bold py-4 rounded-2xl flex items-center justify-center space-x-2 transition-colors"
+                    onClick={handleConfirmRazorpay}
+                    className="w-full bg-[#3399cc] hover:bg-[#2884b2] text-white font-poppins font-bold py-3.5 rounded-xl flex items-center justify-center space-x-2 transition-all shadow-md active:scale-95"
                   >
-                    <span className="w-2.5 h-2.5 rounded-full bg-apple-blue animate-ping mr-1" />
-                    <span>Double Click / Hold to Pay</span>
+                    <span>Authorize & Pay ₹{cartTotal.toFixed(2)}</span>
                   </button>
                 )}
               </div>
+
+              {/* Secured footer info */}
+              <div className="text-center text-[9px] text-gray-500 font-poppins tracking-wider uppercase mt-6 pt-4 border-t border-white/5">
+                🔒 Verified Secures. Powered by Razorpay.
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* PROFILE SWITCHER OVERLAY MODAL */}
+      <AnimatePresence>
+        {isProfileSwitcherOpen && (
+          <>
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => {
+                setIsProfileSwitcherOpen(false);
+                setIsAddingNewProfile(false);
+              }}
+              className="fixed inset-0 bg-black z-55"
+            />
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-3xl w-[90%] max-w-sm p-6 z-55 shadow-2xl border border-gray-100"
+            >
+              <div className="flex justify-between items-center mb-4">
+                <h4 className="font-heading font-extrabold text-lg text-apple-dark">Switch Profile</h4>
+                <button 
+                  onClick={() => {
+                    setIsProfileSwitcherOpen(false);
+                    setIsAddingNewProfile(false);
+                  }}
+                  className="w-8 h-8 rounded-full bg-apple-gray flex items-center justify-center text-gray-500"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {!isAddingNewProfile ? (
+                <div className="space-y-3">
+                  {/* List of profiles */}
+                  <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+                    {profiles.map(p => (
+                      <button
+                        key={p.id}
+                        onClick={() => {
+                          setCustomerName(p.name);
+                          setCustomerPhone(p.phone);
+                          setCustomerEmail(p.email || '');
+                          setIsProfileSwitcherOpen(false);
+                        }}
+                        className={`w-full text-left p-3.5 rounded-2xl border flex items-center justify-between transition-all ${
+                          customerPhone === p.phone 
+                            ? 'border-apple-blue bg-blue-50/20 text-apple-blue font-bold' 
+                            : 'border-gray-100 hover:bg-apple-gray/50 text-gray-600'
+                        }`}
+                      >
+                        <div className="flex items-center space-x-3">
+                          <div className="w-9 h-9 rounded-full bg-apple-dark text-white flex items-center justify-center text-xs font-bold font-heading">
+                            {p.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <p className="font-poppins font-bold text-xs text-apple-dark">{p.name}</p>
+                            <p className="font-roboto text-[11px] text-gray-400 mt-0.5">{p.phone}</p>
+                          </div>
+                        </div>
+                        {customerPhone === p.phone && <Check className="w-4 h-4 text-apple-blue stroke-[2.5]" />}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={() => setIsAddingNewProfile(true)}
+                    className="w-full border border-dashed border-gray-300 hover:border-apple-blue hover:bg-blue-50/10 text-apple-blue py-3.5 rounded-2xl text-xs font-poppins font-bold transition-all flex items-center justify-center space-x-2 mt-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add New Profile</span>
+                  </button>
+                </div>
+              ) : (
+                <form 
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newProfileName || !newProfilePhone) return;
+                    const newProf: Customer = {
+                      id: `cust-${Date.now()}`,
+                      name: newProfileName,
+                      phone: newProfilePhone,
+                      email: newProfileEmail || `${newProfileName.toLowerCase().replace(/\s+/g, '')}@bistro.com`,
+                      totalOrders: 0,
+                      totalSpent: 0,
+                      favoriteItems: [],
+                      orderHistory: []
+                    };
+                    const updated = [...profiles, newProf];
+                    setProfiles(updated);
+                    setCustomerName(newProf.name);
+                    setCustomerPhone(newProf.phone);
+                    setCustomerEmail(newProf.email);
+                    
+                    // Reset
+                    setNewProfileName('');
+                    setNewProfilePhone('');
+                    setNewProfileEmail('');
+                    setIsAddingNewProfile(false);
+                    setIsProfileSwitcherOpen(false);
+                  }}
+                  className="space-y-4"
+                >
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Full Name</label>
+                    <input 
+                      type="text" 
+                      required
+                      value={newProfileName}
+                      onChange={(e) => setNewProfileName(e.target.value)}
+                      placeholder="E.g., Sarah Jenkins" 
+                      className="w-full bg-apple-gray border border-gray-100 rounded-xl px-3.5 py-2.5 text-xs font-poppins text-apple-dark focus:outline-none focus:ring-1 focus:ring-apple-blue"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Phone Number</label>
+                    <input 
+                      type="text" 
+                      required
+                      value={newProfilePhone}
+                      onChange={(e) => setNewProfilePhone(e.target.value)}
+                      placeholder="E.g., +1 (555) 382-9481" 
+                      className="w-full bg-apple-gray border border-gray-100 rounded-xl px-3.5 py-2.5 text-xs font-poppins text-apple-dark focus:outline-none focus:ring-1 focus:ring-apple-blue"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Email (Optional)</label>
+                    <input 
+                      type="email" 
+                      value={newProfileEmail}
+                      onChange={(e) => setNewProfileEmail(e.target.value)}
+                      placeholder="E.g., sarah.jenkins@apple.com" 
+                      className="w-full bg-apple-gray border border-gray-100 rounded-xl px-3.5 py-2.5 text-xs font-poppins text-apple-dark focus:outline-none focus:ring-1 focus:ring-apple-blue"
+                    />
+                  </div>
+
+                  <div className="flex space-x-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingNewProfile(false)}
+                      className="flex-1 bg-apple-gray text-apple-dark font-poppins font-bold text-xs py-3 rounded-xl hover:bg-gray-200 transition-colors"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 bg-apple-dark text-white font-poppins font-bold text-xs py-3 rounded-xl hover:bg-black transition-colors"
+                    >
+                      Add & Switch
+                    </button>
+                  </div>
+                </form>
+              )}
             </motion.div>
           </>
         )}
@@ -1329,7 +1565,7 @@ export default function CustomerApp({
 
       {/* FLOATING CART BAR (SWIGGY/ZOMATO STYLE) */}
       <AnimatePresence>
-        {cart.length > 0 && !isCartOpen && !isCheckoutOpen && !selectedFoodItem && !isApplePaySheetOpen && !isProfileDrawerOpen && (
+        {cart.length > 0 && !isCartOpen && !isCheckoutOpen && !selectedFoodItem && !isRazorpayOpen && !isProfileDrawerOpen && (
           <motion.div
             initial={{ y: 100, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -1345,7 +1581,7 @@ export default function CustomerApp({
                   {cart.reduce((sum, item) => sum + item.quantity, 0)} {cart.reduce((sum, item) => sum + item.quantity, 0) === 1 ? 'item' : 'items'}
                 </span>
                 <span className="font-extrabold text-base text-apple-dark leading-none mt-1.5">
-                  ${cartTotal.toFixed(2)}
+                  ₹{cartTotal.toFixed(2)}
                 </span>
               </div>
               <button

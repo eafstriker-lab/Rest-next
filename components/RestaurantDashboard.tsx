@@ -48,6 +48,7 @@ export default function RestaurantDashboard({
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('All');
   const [menuSearchQuery, setMenuSearchQuery] = useState<string>('');
   const [crmSearchQuery, setCrmSearchQuery] = useState<string>('');
+  const [orderSearchQuery, setOrderSearchQuery] = useState<string>('');
 
   // Modals state
   const [isNewItemModalOpen, setIsNewItemModalOpen] = useState<boolean>(false);
@@ -74,11 +75,21 @@ export default function RestaurantDashboard({
   // Filtered lists
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
-      if (orderStatusFilter === 'All') return true;
-      if (orderStatusFilter === 'Active') return ['Pending', 'Preparing', 'Ready'].includes(order.status);
-      return order.status === orderStatusFilter;
+      const matchesStatus = orderStatusFilter === 'All' ? true :
+                            orderStatusFilter === 'Active' ? ['Pending', 'Preparing', 'Ready'].includes(order.status) :
+                            order.status === orderStatusFilter;
+      
+      const query = orderSearchQuery.toLowerCase().trim();
+      const matchesSearch = query === '' || 
+                            order.id.toLowerCase().includes(query) ||
+                            order.customerName.toLowerCase().includes(query) ||
+                            order.customerPhone.includes(query) ||
+                            (order.tableNumber && order.tableNumber.toLowerCase().includes(query)) ||
+                            order.items.some(it => it.foodItem.name.toLowerCase().includes(query));
+      
+      return matchesStatus && matchesSearch;
     });
-  }, [orders, orderStatusFilter]);
+  }, [orders, orderStatusFilter, orderSearchQuery]);
 
   const filteredMenuItems = useMemo(() => {
     return foodItems.filter(item => 
@@ -437,8 +448,8 @@ export default function RestaurantDashboard({
                 </div>
                 <div>
                   <p className="text-gray-400 font-poppins text-[10px] font-bold uppercase tracking-wider">Gross Sales</p>
-                  <h3 className="font-heading font-extrabold text-2xl text-apple-dark mt-1">${metrics.grossRevenue.toFixed(2)}</h3>
-                  <p className="text-[11px] text-gray-400 mt-1">Net Income: ${(metrics.netRevenue).toFixed(2)}</p>
+                  <h3 className="font-heading font-extrabold text-2xl text-apple-dark mt-1">₹{metrics.grossRevenue.toFixed(2)}</h3>
+                  <p className="text-[11px] text-gray-400 mt-1">Net Income: ₹{(metrics.netRevenue).toFixed(2)}</p>
                 </div>
               </div>
 
@@ -465,7 +476,7 @@ export default function RestaurantDashboard({
                 </div>
                 <div>
                   <p className="text-gray-400 font-poppins text-[10px] font-bold uppercase tracking-wider">Avg Order Value</p>
-                  <h3 className="font-heading font-extrabold text-2xl text-apple-dark mt-1">${metrics.aov.toFixed(2)}</h3>
+                  <h3 className="font-heading font-extrabold text-2xl text-apple-dark mt-1">₹{metrics.aov.toFixed(2)}</h3>
                   <p className="text-[11px] text-gray-400 mt-1">Average spent per ticket</p>
                 </div>
               </div>
@@ -545,7 +556,7 @@ export default function RestaurantDashboard({
                           <img src={dish.img} alt={dish.name} className="w-10 h-10 rounded-xl object-cover" referrerPolicy="no-referrer" />
                           <div>
                             <h4 className="font-poppins font-semibold text-xs text-apple-dark line-clamp-1">{dish.name}</h4>
-                            <p className="font-roboto text-[10px] text-gray-400">${dish.price.toFixed(2)} each</p>
+                            <p className="font-roboto text-[10px] text-gray-400">₹{dish.price.toFixed(2)} each</p>
                           </div>
                         </div>
                         <div className="text-right">
@@ -604,16 +615,29 @@ export default function RestaurantDashboard({
           <div className="space-y-6 animate-fade-in" id="orders-tab">
             
             {/* SEARCH AND STATE FILTERS */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex flex-wrap gap-2">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-4 rounded-3xl border border-gray-100 apple-shadow">
+              {/* Search input */}
+              <div className="relative flex-1 max-w-md w-full">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
+                <input 
+                  type="text" 
+                  value={orderSearchQuery}
+                  onChange={(e) => setOrderSearchQuery(e.target.value)}
+                  placeholder="Search by ID, customer, phone, table or dish..." 
+                  className="w-full bg-apple-gray border border-gray-100 rounded-2xl py-3 pl-10 pr-4 text-xs font-poppins text-apple-dark focus:outline-none focus:ring-1 focus:ring-apple-blue shadow-sm"
+                />
+              </div>
+
+              {/* Filter buttons on right/end. Flex-wrap ensures they form rows on small screens */}
+              <div className="flex flex-wrap lg:justify-end gap-1.5 w-full lg:w-auto">
                 {['All', 'Active', 'Pending', 'Preparing', 'Ready', 'Completed', 'Cancelled'].map(filter => (
                   <button
                     key={filter}
                     onClick={() => setOrderStatusFilter(filter)}
-                    className={`px-4 py-2 rounded-xl text-xs font-poppins font-semibold transition-all ${
+                    className={`px-3.5 py-2 rounded-xl text-[11px] font-poppins font-semibold transition-all whitespace-nowrap flex-1 sm:flex-initial text-center ${
                       orderStatusFilter === filter 
-                        ? 'bg-apple-dark text-white' 
-                        : 'bg-white text-gray-500 border border-gray-100 hover:border-gray-200'
+                        ? 'bg-apple-dark text-white shadow-sm' 
+                        : 'bg-apple-gray text-gray-500 hover:text-black border border-transparent hover:border-gray-200'
                     }`}
                   >
                     {filter}
@@ -677,7 +701,7 @@ export default function RestaurantDashboard({
                                 <p className="text-[10px] text-orange-400 font-poppins bg-orange-50/50 p-1 rounded mt-0.5">&ldquo;{cartItem.specialInstructions}&rdquo;</p>
                               )}
                             </div>
-                            <span className="text-gray-500">${(cartItem.foodItem.price * cartItem.quantity).toFixed(2)}</span>
+                            <span className="text-gray-500">₹{(cartItem.foodItem.price * cartItem.quantity).toFixed(2)}</span>
                           </div>
                         ))}
 
@@ -691,8 +715,8 @@ export default function RestaurantDashboard({
                       {/* Price & Action Footer */}
                       <div className="p-5 bg-apple-gray/30 border-t border-gray-100/60 space-y-3.5">
                         <div className="flex justify-between items-center font-poppins text-xs font-bold text-apple-dark">
-                          <span>Payment Method: {order.paymentMethod === 'apple_pay' ? 'Apple Pay' : 'Terminal Card'}</span>
-                          <span>Total: ${order.total.toFixed(2)}</span>
+                          <span>Payment: {order.paymentMethod === 'app' ? 'UPI (Razorpay)' : order.paymentMethod === 'apple_pay' ? 'UPI (GPAY)' : order.paymentMethod === 'card' ? 'Card Terminal' : 'Pay Counter'}</span>
+                          <span>Total: ₹{order.total.toFixed(2)}</span>
                         </div>
 
                         {/* Interactive state machine action buttons */}
@@ -802,7 +826,7 @@ export default function RestaurantDashboard({
                             {item.category}
                           </span>
                         </td>
-                        <td className="p-5 font-bold text-apple-dark">${item.price.toFixed(2)}</td>
+                        <td className="p-5 font-bold text-apple-dark">₹{item.price.toFixed(2)}</td>
                         <td className="p-5 text-gray-500 font-medium">{item.prepTime} mins</td>
                         <td className="p-5">
                           <button 
@@ -880,7 +904,7 @@ export default function RestaurantDashboard({
                     </div>
 
                     <p className="font-roboto text-xs text-gray-500 leading-relaxed">
-                      Enjoy <strong className="text-apple-dark">{offer.discountType === 'percent' ? `${offer.value}%` : `$${offer.value}`} Off</strong> on orders with a minimum spent of <strong className="text-apple-dark">${offer.minOrder.toFixed(2)}</strong>.
+                      Enjoy <strong className="text-apple-dark">{offer.discountType === 'percent' ? `${offer.value}%` : `₹${offer.value}`} Off</strong> on orders with a minimum spent of <strong className="text-apple-dark">₹{offer.minOrder.toFixed(2)}</strong>.
                     </p>
                   </div>
 
@@ -951,7 +975,7 @@ export default function RestaurantDashboard({
                           <p className="font-roboto text-[11px] text-gray-400 mt-0.5">{cust.email}</p>
                         </td>
                         <td className="p-5 font-bold text-apple-dark">{cust.totalOrders} orders</td>
-                        <td className="p-5 font-extrabold text-apple-success">${cust.totalSpent.toFixed(2)}</td>
+                        <td className="p-5 font-extrabold text-apple-success">₹{cust.totalSpent.toFixed(2)}</td>
                         <td className="p-5">
                           <div className="flex flex-wrap gap-1">
                             {cust.favoriteItems.map((item, idx) => (
@@ -1029,7 +1053,7 @@ export default function RestaurantDashboard({
                       </select>
                     </div>
                     <div className="space-y-1.5">
-                      <label className="font-poppins text-[10px] font-semibold text-gray-400 uppercase">Price ($)</label>
+                      <label className="font-poppins text-[10px] font-semibold text-gray-400 uppercase">Price (₹)</label>
                       <input 
                         type="number" 
                         value={newItemPrice}
@@ -1127,7 +1151,7 @@ export default function RestaurantDashboard({
                         className="w-full bg-apple-gray border border-gray-100 rounded-xl p-3 text-xs font-poppins"
                       >
                         <option value="percent">Percent Off (%)</option>
-                        <option value="fixed">Fixed Sum Off ($)</option>
+                        <option value="fixed">Fixed Sum Off (₹)</option>
                       </select>
                     </div>
                     <div className="space-y-1.5">
@@ -1144,7 +1168,7 @@ export default function RestaurantDashboard({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="font-poppins text-[10px] font-semibold text-gray-400 uppercase">Minimum Order Total ($)</label>
+                    <label className="font-poppins text-[10px] font-semibold text-gray-400 uppercase">Minimum Order Total (₹)</label>
                     <input 
                       type="number" 
                       value={newOfferMinOrder}

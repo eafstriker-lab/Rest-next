@@ -6,6 +6,38 @@ import { Smartphone, ClipboardList, Sparkles, MapPin, ArrowRight, Star } from 'l
 import { motion } from 'motion/react';
 
 export default function Home() {
+  const [mounted, setMounted] = React.useState(false);
+  
+  React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return (
+      <main 
+        className="flex min-h-screen flex-col items-center justify-center bg-apple-gray p-6 selection:bg-neutral-200"
+        id="main-container"
+      >
+        <div className="max-w-3xl w-full text-center space-y-12 relative z-10" id="portal-wrapper">
+          <div className="space-y-4">
+            <div className="inline-flex w-16 h-16 bg-black rounded-2xl items-center justify-center text-white font-heading font-extrabold text-3xl shadow-xl border border-white/10 mx-auto">
+              B
+            </div>
+            <div className="space-y-2">
+              <h1 className="font-heading font-extrabold text-4xl sm:text-5xl text-apple-dark tracking-tight leading-none">
+                Bite Bistro
+              </h1>
+              <p className="text-xs sm:text-sm text-gray-500 font-poppins flex items-center justify-center">
+                <MapPin className="w-3.5 h-3.5 text-apple-blue mr-1.5" /> 100 Feet Road, Indiranagar, Bengaluru
+              </p>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main 
       className="flex min-h-screen flex-col items-center justify-center bg-apple-gray p-6 selection:bg-neutral-200"
@@ -31,7 +63,7 @@ export default function Home() {
               Bite Bistro
             </h1>
             <p className="text-xs sm:text-sm text-gray-500 font-poppins flex items-center justify-center">
-              <MapPin className="w-3.5 h-3.5 text-apple-blue mr-1.5" /> Apple Park Way, Cupertino
+              <MapPin className="w-3.5 h-3.5 text-apple-blue mr-1.5" /> 100 Feet Road, Indiranagar, Bengaluru
             </p>
           </div>
         </motion.div>
@@ -60,7 +92,7 @@ export default function Home() {
                       <Sparkles className="w-4 h-4 ml-1.5 text-amber-400 fill-amber-400" />
                     </h2>
                     <p className="font-roboto text-xs text-gray-400 leading-relaxed">
-                      Handcrafted hand-stretched Neapolitan pizzas, Wagyu truffle butter burgers, and ceremonial grade matchas with fully interactive Apple Pay.
+                      Handcrafted Tandoori Paneer pizzas, Gourmet Butter Chicken burgers, and Cardamom Masala Chai with fully interactive Razorpay UPI.
                     </p>
                   </div>
                 </div>

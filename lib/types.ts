@@ -48,7 +48,7 @@ export interface Order {
   total: number;
   status: OrderStatus;
   notes?: string;
-  paymentMethod: 'apple_pay' | 'card' | 'counter';
+  paymentMethod: 'app' | 'counter' | 'apple_pay' | 'card';
   paymentStatus: 'Pending' | 'Received';
   createdAt: string;
   timeline: OrderTimelineEvent[];
